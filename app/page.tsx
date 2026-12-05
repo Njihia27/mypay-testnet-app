@@ -17,8 +17,6 @@ export default function Home() {
     script.src = "https://sdk.minepi.com/pi-sdk.js";
     script.async = true;
     script.onload = () => {
-      // FIX: ?sandbox=1 forces Testnet when opening directly in Pi Browser
-      // Also still works inside Sandbox iframe
       let isSandbox = false;
       try {
         const href = window.location.href;
@@ -35,7 +33,6 @@ export default function Home() {
       if (document.referrer.includes("minepi.com")) {
         isSandbox = true;
       }
-
       console.log("isSandbox", isSandbox, "referrer", document.referrer);
       window.Pi.init({ version: "2.0", sandbox: isSandbox });
       setIsSandbox(isSandbox);
@@ -77,7 +74,6 @@ export default function Home() {
   const handleSubscribe = async () => {
     if (!sdkLoaded) return;
     try {
-      // Subscriptions are Testnet only
       if (!isSandbox) {
         setStatus("Subscriptions only work on Testnet. Open the Sandbox link.");
         return;
@@ -90,14 +86,24 @@ export default function Home() {
           body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction?.txid || "" }),
         });
       };
-      await window.Pi.authenticate(["username", "payments"], onIncompletePayment);
-      setStatus("Opening subscription approval...");
-      // Service 570 = MyPay Premium, 1 Pi / month
-      // periods: 5 = about 5 months, fits inside 180-day approval
-      const result = await window.Pi.SmartContract.Subscription.subscribe({
-        serviceId: 570,
-        periods: 5,
-      });
+      // FIX: ask for wallet_address scope so we get subscriber wallet
+      const auth = await window.Pi.authenticate(["username", "payments", "wallet_address"], onIncompletePayment);
+      console.log("AUTH RESULT", JSON.stringify(auth));
+      // Try every possible place Pi puts the wallet
+      const subscriberWallet = auth?.user?.wallet_address || auth?.user?.walletAddress || auth?.wallet_address || auth?.walletAddress || auth?.user?.uid;
+      console.log("subscriberWallet", subscriberWallet);
+      if (!subscriberWallet) {
+        setStatus("No wallet address returned. Auth: " + JSON.stringify(auth));
+        return;
+      }
+      setStatus("Wallet: " + subscriberWallet + " - Opening subscription...");
+      // FIX: subscribe(subscriberWallet, serviceId, true, periods)
+      const result = await window.Pi.SmartContract.Subscription.subscribe(
+        subscriberWallet,
+        570,
+        true,
+        "5"
+      );
       console.log("Subscribed", result);
       setStatus("Subscribed to MyPay Premium! " + JSON.stringify(result));
     } catch (err: any) {
