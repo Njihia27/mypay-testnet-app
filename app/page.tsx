@@ -17,28 +17,26 @@ export default function Home() {
     script.src = "https://sdk.minepi.com/pi-sdk.js";
     script.async = true;
     script.onload = () => {
-      // FIX FOR IFRAME - check referrer and parent
+      // FIX: ?sandbox=1 forces Testnet when opening directly in Pi Browser
+      // Also still works inside Sandbox iframe
       let isSandbox = false;
       try {
         const href = window.location.href;
         const ref = document.referrer || "";
-        const topRef = window.top ? window.top.location.href : "";
-        isSandbox = href.includes("sandbox") || ref.includes("sandbox.minepi.com") || topRef.includes("sandbox.minepi.com");
+        const topHref = window.top ? window.top.location.href : "";
+        isSandbox = href.includes("sandbox=1") || ref.includes("sandbox.minepi.com") || ref.includes("minepi.com") || topHref.includes("sandbox.minepi.com");
       } catch (e) {
-        // If cross-origin blocked, fallback to referrer
         const ref = document.referrer || "";
         isSandbox = ref.includes("sandbox.minepi.com") || ref.includes("minepi.com");
-        if (ref === "" || ref.includes("sandbox")) {
-          // check if we are in sandbox domain via ancestor
-          isSandbox = true; // assume sandbox when in Pi sandbox wrapper
-        }
       }
-      // Extra check - if inside sandbox.minepi.com iframe, force Testnet
+      if (window.location.search.includes("sandbox=1")) {
+        isSandbox = true;
+      }
       if (document.referrer.includes("minepi.com")) {
         isSandbox = true;
       }
 
-      console.log("isSandbox:", isSandbox, "referrer:", document.referrer);
+      console.log("isSandbox", isSandbox, "referrer", document.referrer);
       window.Pi.init({ version: "2.0", sandbox: isSandbox });
       setIsSandbox(isSandbox);
       setSdkLoaded(true);
@@ -69,8 +67,8 @@ export default function Home() {
         setStatus("PAYMENT COMPLETED!");
       };
       const onCancel = (paymentId: string) => setStatus("Cancelled: " + paymentId);
-      const onError = (error: any) => setStatus("Error: " + (error.message || JSON.stringify(error)));
-      await window.Pi.createPayment(paymentData, { onReadyForServerApproval, onReadyForServerCompletion, onCancel, onError });
+      const onError = (error: any) => setStatus("Error: " + error.message);
+      await window.Pi.createPayment(paymentData, onReadyForServerApproval, onReadyForServerCompletion, onCancel, onError);
     } catch (err: any) {
       setStatus("Error: " + err.message);
     }
@@ -93,15 +91,14 @@ export default function Home() {
         });
       };
       await window.Pi.authenticate(["username", "payments"], onIncompletePayment);
-
       setStatus("Opening subscription approval...");
       // Service 570 = MyPay Premium, 1 Pi / month
-      // periods: 5 = about 5 months, fits inside ~180 day approval
+      // periods: 5 = about 5 months, fits inside 180-day approval
       const result = await window.Pi.SmartContract.Subscription.subscribe({
         serviceId: 570,
         periods: 5,
       });
-      console.log("Subscribed:", result);
+      console.log("Subscribed", result);
       setStatus("Subscribed to MyPay Premium! " + JSON.stringify(result));
     } catch (err: any) {
       setStatus("Subscribe Error: " + err.message);
@@ -112,11 +109,12 @@ export default function Home() {
     <main style={{ padding: 20, textAlign: "center", fontFamily: "sans-serif" }}>
       <h1>{isSandbox ? "MyPay Testnet App" : "MyPay Mainnet App"}</h1>
       <p>{sdkLoaded ? (isSandbox ? "Loaded (Testnet) - Sandbox OK" : "Loaded (Mainnet)") : "Loading..."}</p>
-      <p>Ref: {typeof document !== "undefined" ? document.referrer : ""}</p>
+      <p>Referrer: {typeof document !== "undefined" ? document.referrer : ""}</p>
       <p>Status: {status}</p>
       <button onClick={handlePay} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#000", color: "#fff", border: "none", borderRadius: 10, cursor: "pointer" }}>
         {isSandbox ? "Pay 1 Test Pi (Testnet)" : "Pay 1 Real Pi (Mainnet)"}
       </button>
+      <br />
       <button onClick={handleSubscribe} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#7c3aed", color: "white", border: "none", borderRadius: 10, cursor: "pointer", marginTop: 12, display: "block", marginLeft: "auto", marginRight: "auto" }}>
         Subscribe - MyPay Premium 1 Pi/month
       </button>
