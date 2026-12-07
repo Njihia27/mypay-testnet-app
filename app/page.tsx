@@ -92,11 +92,18 @@ export default function Home() {
       if (!isSandbox) { setStatus("Subscriptions only work on Testnet."); return; }
       const wallet = getWallet();
       if (!wallet) return;
-      setStatus("Authenticating to cancel...");
+      setStatus("Finding your subscription ID...");
+      const list = await window.Pi.SmartContract.Subscription.getSubscriberSubscriptions(wallet);
+      const arr = Array.isArray(list) ? list : (list?.subscriptions || list?.data || []);
+      setStatus("Found: " + JSON.stringify(arr).slice(0, 500));
+      const mine = arr.find((s: any) => String(s.serviceId ?? s.service_id ?? s.serviceID ?? "") === String(SERVICE_ID)) || arr[0];
+      const subId = mine?.id ?? mine?.subId ?? mine?.subscriptionId ?? mine?.subscription_id ?? mine?.sub_id;
+      if (!subId) { setStatus("No subscription found to cancel. List: " + JSON.stringify(arr)); return; }
+      setStatus("Authenticating to cancel sub #" + subId + "...");
       const onIncompletePayment = (payment: any) => { return fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction?.txid || "" }) }); };
       await window.Pi.authenticate(["username", "payments"], onIncompletePayment);
-      setStatus("Cancelling...");
-      const result = await window.Pi.SmartContract.Subscription.cancel(wallet, SERVICE_ID);
+      setStatus("Cancelling sub #" + subId + "...");
+      const result = await window.Pi.SmartContract.Subscription.cancel(wallet, subId);
       setStatus("CANCELLED - renewals stopped, access stays until paid period ends. " + JSON.stringify(result));
     } catch (err: any) { setStatus("Cancel Error: " + err.message); }
   };
