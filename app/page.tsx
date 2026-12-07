@@ -50,8 +50,14 @@ export default function Home() {
       setStatus("Authenticating...");
       const onIncompletePayment = (payment: any) => { return fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction?.txid || "" }) }); };
       const auth = await window.Pi.authenticate(["username", "payments", "wallet_address"], onIncompletePayment);
-      // DEBUG: show exactly what Pi returned
-      setStatus("AUTH=" + JSON.stringify(auth));
+      setStatus("Getting wallet from Pi /me...");
+      const meRes = await fetch("/api/me", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken: auth.accessToken }) });
+      const me = await meRes.json();
+      const wallet = me.wallet_address || me.user?.wallet_address || auth.user?.wallet_address;
+      if (!wallet) { setStatus("ME=" + JSON.stringify(me)); return; }
+      setStatus("Subscribing wallet " + wallet + "...");
+      const result = await window.Pi.SmartContract.Subscription.subscribe(wallet, 570, true, "5");
+      setStatus("SUBSCRIBED! " + JSON.stringify(result));
     } catch (err: any) { setStatus("Subscribe Error: " + err.message); }
   };
   return (
