@@ -11,64 +11,58 @@ export default function Home() {
   const [isPremium, setIsPremium] = useState<boolean | null>(null);
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<"home" | "premium" | "wallet">("home");
+  const [detail, setDetail] = useState<string | null>(null);
+  const [sendTo, setSendTo] = useState("");
+  const [sendAmt, setSendAmt] = useState("1");
+  const [rewardClaimed, setRewardClaimed] = useState(false);
 
   useEffect(() => {
     const script = document.createElement("script");
     script.src = "https://sdk.minepi.com/pi-sdk.js";
     script.async = true;
     script.onload = () => {
-      let isSandbox = false;
-      try {
-        const href = window.location.href;
-        const ref = document.referrer || "";
-        const topHref = window.top ? window.top.location.href : "";
-        isSandbox = href.includes("sandbox=1") || ref.includes("sandbox.minepi.com") || ref.includes("minepi.com") || topHref.includes("sandbox.minepi.com");
-      } catch (e) {
-        const ref = document.referrer || "";
-        isSandbox = ref.includes("sandbox.minepi.com") || ref.includes("minepi.com");
-      }
-      if (window.location.search.includes("sandbox=1")) isSandbox = true;
-      if (document.referrer.includes("minepi.com")) isSandbox = true;
-      window.Pi.init({ version: "2.0", sandbox: isSandbox });
-      setIsSandbox(isSandbox);
-      setSdkLoaded(true);
+      let sb = window.location.search.includes("sandbox=1") || document.referrer.includes("minepi.com");
+      window.Pi.init({ version: "2.0", sandbox: sb });
+      setIsSandbox(sb); setSdkLoaded(true);
     };
     document.body.appendChild(script);
   }, []);
 
   const getWallet = () => {
     const w = walletInput.trim();
-    if (!w || !w.startsWith("G") || w.length < 20) {
-      setStatus("Paste your Testnet wallet address (starts with G) first.");
-      return null;
-    }
+    if (!w || !w.startsWith("G") || w.length < 20) { setStatus("Paste your Testnet wallet (starts with G) first."); return null; }
     return w;
   };
 
-  const handlePay = async () => {
+  // FIXED: all 4 callbacks, correct names
+  const handlePay = async (amount = 1, memo = "MyPay - Mainnet") => {
     if (!sdkLoaded) return;
     try {
       setStatus("Authenticating...");
       const onIncomplete = (p: any) => fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: p.identifier, txid: p.transaction?.txid || "" }) });
       await window.Pi.authenticate(["username", "payments"], onIncomplete);
       setStatus("Creating payment...");
-      const onApprove = async (id: string) => { await fetch("/api/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: id }) }); setStatus("Approved! Confirm in wallet."); };
-      const onComplete = async (id: string, txid: string) => { await fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: id, txid }) }); setStatus("PAYMENT COMPLETED!"); };
-      await window.Pi.createPayment({ amount: 1, memo: "MyPay - Mainnet", metadata: { purpose: "mainnet-checkout" } }, onApprove, onComplete, (id: string) => setStatus("Cancelled: " + id), (e: any) => setStatus("Error: " + e.message));
+      await window.Pi.createPayment(
+        { amount: Number(amount), memo, metadata: { purpose: "mypay-payment" } },
+        {
+          onReadyForServerApproval: async (id: string) => { await fetch("/api/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: id }) }); setStatus("Approved! Confirm in wallet."); },
+          onReadyForServerCompletion: async (id: string, txid: string) => { await fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: id, txid }) }); setStatus("✅ PAYMENT COMPLETED!"); },
+          onCancel: (id: string) => setStatus("Cancelled: " + id),
+          onError: (e: any) => setStatus("Error: " + (e?.message || e)),
+        }
+      );
     } catch (err: any) { setStatus("Error: " + err.message); }
   };
 
   const handleCheck = async (silent = false) => {
     if (!sdkLoaded) return false;
     try {
-      const wallet = getWallet();
-      if (!wallet) return false;
+      const wallet = getWallet(); if (!wallet) return false;
       if (!silent) { setChecking(true); setStatus("Checking..."); }
       const active = await window.Pi.SmartContract.Subscription.isSubscriptionActive(wallet, SERVICE_ID);
       setIsPremium(!!active);
       if (!silent) setStatus(active ? "✅ ACTIVE - Premium unlocked!" : "❌ NOT ACTIVE");
-      setChecking(false);
-      return !!active;
+      setChecking(false); return !!active;
     } catch (err: any) { setStatus("Check Error: " + err.message); setChecking(false); return false; }
   };
 
@@ -76,19 +70,15 @@ export default function Home() {
     if (!sdkLoaded) return;
     try {
       if (!isSandbox) { setStatus("Subscriptions only work on Testnet."); return; }
-      const wallet = getWallet();
-      if (!wallet) return;
+      const wallet = getWallet(); if (!wallet) return;
       setStatus("Checking if already subscribed...");
-      const already = await handleCheck(true);
-      if (already) { setStatus("✅ Already ACTIVE - Premium unlocked!"); setTab("premium"); return; }
+      if (await handleCheck(true)) { setStatus("✅ Already ACTIVE!"); setTab("premium"); return; }
       setStatus("Authenticating...");
       const onIncomplete = (p: any) => fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: p.identifier, txid: p.transaction?.txid || "" }) });
       await window.Pi.authenticate(["username", "payments"], onIncomplete);
       setStatus("Subscribing...");
       const result = await window.Pi.SmartContract.Subscription.subscribe(wallet, SERVICE_ID, true, "5");
-      setStatus("SUBSCRIBED! " + JSON.stringify(result));
-      setIsPremium(true);
-      setTab("premium");
+      setStatus("SUBSCRIBED! " + JSON.stringify(result)); setIsPremium(true); setTab("premium");
     } catch (err: any) {
       if (String(err.message || err).includes("AlreadySubscribed")) { setStatus("✅ Already ACTIVE!"); setIsPremium(true); setTab("premium"); }
       else setStatus("Subscribe Error: " + err.message);
@@ -99,70 +89,123 @@ export default function Home() {
     if (!sdkLoaded) return;
     try {
       if (!isSandbox) { setStatus("Subscriptions only work on Testnet."); return; }
-      const wallet = getWallet();
-      if (!wallet) return;
+      const wallet = getWallet(); if (!wallet) return;
       setStatus("Finding your subscription...");
       const list = await window.Pi.SmartContract.Subscription.getSubscriberSubscriptions(wallet);
       const arr = Array.isArray(list) ? list : (list?.subscriptions || list?.data || []);
       const mine = arr.find((s: any) => String(s.serviceId ?? s.service_id ?? "") === String(SERVICE_ID)) || arr[0];
       const subId = mine?.id ?? mine?.subId ?? mine?.subscriptionId ?? mine?.subscription_id;
-      if (!subId) { setStatus("No subscription found to cancel."); return; }
+      if (!subId) { setStatus("No subscription found."); return; }
       const onIncomplete = (p: any) => fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: p.identifier, txid: p.transaction?.txid || "" }) });
       await window.Pi.authenticate(["username", "payments"], onIncomplete);
       setStatus("Cancelling sub #" + subId + "...");
       const result = await window.Pi.SmartContract.Subscription.cancel(wallet, subId);
-      setStatus("CANCELLED - access stays until paid period ends. " + JSON.stringify(result));
+      setStatus("CANCELLED - access stays until period ends. " + JSON.stringify(result));
     } catch (err: any) { setStatus("Cancel Error: " + err.message); }
   };
 
   const btn = (bg: string): any => ({ padding: "14px 20px", fontSize: 16, fontWeight: 800, background: bg, color: "#fff", border: "none", borderRadius: 14, cursor: "pointer", width: "100%" });
   const card: any = { background: "#fff", borderRadius: 20, padding: 20, boxShadow: "0 10px 30px rgba(0,0,0,0.08)", textAlign: "left" as const };
+  const inputStyle: any = { width: "100%", padding: 12, fontSize: 14, marginTop: 8, borderRadius: 12, border: "1px solid #ddd", boxSizing: "border-box" };
+
+  const Back = () => <button onClick={() => setDetail(null)} style={{ ...btn("#eee"), color: "#111", marginTop: 14 }}>← Back to Premium</button>;
+
+  const renderDetail = () => {
+    if (detail === "send") return (
+      <div style={card}>
+        <div style={{ fontSize: 28 }}>💸</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Send Pi</div>
+        <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Send Testnet Pi to any wallet.</div>
+        <input value={sendTo} onChange={e => setSendTo(e.target.value)} placeholder="Recipient wallet (G...)" style={inputStyle} />
+        <input value={sendAmt} onChange={e => setSendAmt(e.target.value)} placeholder="Amount" style={inputStyle} inputMode="decimal" />
+        <div style={{ marginTop: 14 }}><button onClick={() => handlePay(sendAmt || "1", "MyPay - Send Pi to " + (sendTo || "friend"))} style={btn("#7c3aed")}>Send π {sendAmt || "1"}</button></div>
+        <div style={{ fontSize: 12, color: "#888", marginTop: 8, textAlign: "center" }}>This opens Pi Wallet to approve the payment.</div>
+        <Back />
+      </div>
+    );
+    if (detail === "receive") return (
+      <div style={{ ...card, textAlign: "center" }}>
+        <div style={{ fontSize: 28 }}>📥</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Receive Pi</div>
+        <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Share your wallet to receive Pi.</div>
+        <div style={{ fontSize: 12, wordBreak: "break-all", background: "#f6f3ff", padding: 14, borderRadius: 12, marginTop: 14 }}>{walletInput || "Paste your wallet on the Home tab first"}</div>
+        <div style={{ marginTop: 14 }}><button onClick={() => { if (walletInput) { navigator.clipboard?.writeText(walletInput); setStatus("Wallet copied!"); } }} style={btn("#111")}>Copy Wallet Address</button></div>
+        <Back />
+      </div>
+    );
+    if (detail === "analytics") return (
+      <div style={card}>
+        <div style={{ fontSize: 28 }}>📊</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Analytics</div>
+        <div style={{ fontSize: 13, color: "#666" }}>Your Premium spending this week (demo data).</div>
+        {[["Mon", 40], ["Tue", 70], ["Wed", 30], ["Thu", 90], ["Fri", 55], ["Sat", 20], ["Sun", 65]].map(([d, v]: any) => (
+          <div key={d} style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}><span style={{ width: 36, fontSize: 12, fontWeight: 700 }}>{d}</span><div style={{ height: 18, width: `${v}%`, background: "#7c3aed", borderRadius: 8 }} /><span style={{ fontSize: 12 }}>{v}%</span></div>
+        ))}
+        <div style={{ marginTop: 14, fontSize: 13, background: "#f6f3ff", padding: 12, borderRadius: 12 }}><b>Total sent:</b> π 3.70 &nbsp;•&nbsp; <b>Saved:</b> π 0.40 in fees</div>
+        <Back />
+      </div>
+    );
+    if (detail === "history") return (
+      <div style={card}>
+        <div style={{ fontSize: 28 }}>🧾</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>History</div>
+        {[
+          ["Pay 1 π - MyPay Test", "Today", "- π 1.00"],
+          ["Premium Subscription", "Today", "- π 1.00"],
+          ["Received from Test Wallet", "Yesterday", "+ π 2.00"],
+        ].map(([t, d, a]) => (
+          <div key={t} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid #eee" }}><div><div style={{ fontWeight: 700, fontSize: 14 }}>{t}</div><div style={{ fontSize: 12, color: "#888" }}>{d}</div></div><div style={{ fontWeight: 800 }}>{a}</div></div>
+        ))}
+        <Back />
+      </div>
+    );
+    if (detail === "priority") return (
+      <div style={card}>
+        <div style={{ fontSize: 28 }}>🛡️</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Priority Support</div>
+        <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Premium members get fast support. Describe your issue and it will be logged in this demo.</div>
+        <textarea placeholder="What do you need help with?" rows={4} style={{ ...inputStyle, resize: "vertical" as const }} />
+        <div style={{ marginTop: 14 }}><button onClick={() => setStatus("✅ Support request sent! We will reply within 24h (demo).")} style={btn("#7c3aed")}>Send Request</button></div>
+        <Back />
+      </div>
+    );
+    if (detail === "rewards") return (
+      <div style={{ ...card, textAlign: "center" }}>
+        <div style={{ fontSize: 28 }}>🎁</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Rewards</div>
+        <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Premium daily reward (demo).</div>
+        <div style={{ fontSize: 40, marginTop: 14 }}>π 0.10</div>
+        <div style={{ marginTop: 14 }}><button onClick={() => { setRewardClaimed(true); setStatus("🎉 Reward claimed! + π 0.10 (demo)"); }} style={btn(rewardClaimed ? "#16a34a" : "#7c3aed")}>{rewardClaimed ? "✅ Claimed!" : "Claim Daily Reward"}</button></div>
+        <Back />
+      </div>
+    );
+    return null;
+  };
 
   return (
     <main style={{ minHeight: "100vh", background: "#f6f3ff", padding: 16, fontFamily: "sans-serif", maxWidth: 480, margin: "0 auto" }}>
-      {/* HEADER */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 4px" }}>
         <div style={{ fontSize: 24, fontWeight: 900 }}>💜 <span style={{ color: "#7c3aed" }}>MyPay</span></div>
         <span style={{ fontSize: 11, fontWeight: 800, padding: "6px 10px", borderRadius: 20, background: isSandbox ? "#dcfce7" : "#fee2e2", color: isSandbox ? "#166534" : "#991b1b" }}>{isSandbox ? "● TESTNET" : "● MAINNET"}</span>
       </div>
 
-      {/* WALLET INPUT */}
       <div style={{ ...card, marginTop: 12 }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: "#666" }}>Your Pi Wallet</div>
-        <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="Paste Testnet wallet (G...)" style={{ width: "100%", padding: 12, fontSize: 14, marginTop: 8, borderRadius: 12, border: "1px solid #ddd", boxSizing: "border-box" }} />
-        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-          <button onClick={() => handleCheck()} style={{ ...btn("#111"), flex: 1 }}>{checking ? "Checking..." : "Check Status"}</button>
-        </div>
-        {isPremium !== null && (
-          <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: isPremium ? "#dcfce7" : "#fef3c7", fontWeight: 800, fontSize: 14, textAlign: "center" }}>
-            {isPremium ? "✅ PREMIUM ACTIVE" : "🔒 FREE - Premium Locked"}
-          </div>
-        )}
+        <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="Paste Testnet wallet (G...)" style={inputStyle} />
+        <div style={{ marginTop: 10 }}><button onClick={() => handleCheck()} style={{ ...btn("#111"), width: "100%" }}>{checking ? "Checking..." : "Check Status"}</button></div>
+        {isPremium !== null && <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: isPremium ? "#dcfce7" : "#fef3c7", fontWeight: 800, fontSize: 14, textAlign: "center" }}>{isPremium ? "✅ PREMIUM ACTIVE" : "🔒 FREE - Premium Locked"}</div>}
         {status && <div style={{ marginTop: 10, fontSize: 12, color: "#555", wordBreak: "break-all" }}>Status: {status}</div>}
       </div>
 
       {tab === "home" && (
         <>
-          {/* BALANCE CARD */}
           <div style={{ ...card, marginTop: 12, background: "linear-gradient(135deg,#7c3aed,#a855f7)", color: "#fff" }}>
             <div style={{ fontSize: 13, opacity: 0.8 }}>MyPay Balance</div>
             <div style={{ fontSize: 36, fontWeight: 900, marginTop: 4 }}>π 0.00</div>
             <div style={{ fontSize: 12, opacity: 0.8 }}>Testnet • Connect wallet to see real balance</div>
             <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-              <button onClick={handlePay} style={{ ...btn("#fff"), color: "#7c3aed", flex: 1 }}>Pay 1 π</button>
+              <button onClick={() => handlePay(1, "MyPay - Mainnet")} style={{ ...btn("#fff"), color: "#7c3aed", flex: 1 }}>Pay 1 π</button>
               <button onClick={() => setTab("premium")} style={{ ...btn("rgba(255,255,255,0.25)"), flex: 1 }}>⭐ Premium</button>
             </div>
           </div>
-
-          {/* FEATURES */}
           <div style={{ ...card, marginTop: 12 }}>
             <div style={{ fontWeight: 900, fontSize: 16 }}>What you get</div>
-            {[
-              ["⚡", "Instant Pi payments", "Send & receive in seconds"],
-              ["🔒", "Smart subscriptions", "Auto-renew, cancel anytime"],
-              ["📊", "Premium insights", "Spending, history & analytics"],
-            ].map(([icon, title, sub]) => (
-              <div key={title} style={{ display: "flex", gap: 12, marginTop: 14, alignItems: "center" }}>
+            {[["⚡", "Instant Pi payments", "Send & receive in seconds"], ["🔒", "Smart subscriptions", "Auto-renew, cancel anytime"], ["📊", "Premium insights", "Spending, history & analytics"]].map(([icon, title, sub]) => (
+              <div key={title} onClick={() => setTab("premium")} style={{ display: "flex", gap: 12, marginTop: 14, alignItems: "center", cursor: "pointer" }}>
                 <div style={{ fontSize: 22 }}>{icon}</div>
                 <div><div style={{ fontWeight: 800, fontSize: 14 }}>{title}</div><div style={{ fontSize: 12, color: "#666" }}>{sub}</div></div>
               </div>
@@ -173,14 +216,14 @@ export default function Home() {
 
       {tab === "premium" && (
         <>
-          {isPremium ? (
+          {detail ? renderDetail() : isPremium ? (
             <div style={{ ...card, marginTop: 12 }}>
               <div style={{ fontSize: 28 }}>🎉</div>
               <div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Welcome to Premium!</div>
-              <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Your 1 π/month subscription is active. All features unlocked.</div>
+              <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Your 1 π/month subscription is active. Tap any feature:</div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16 }}>
-                {[["💸", "Send Pi"], ["📥", "Receive"], ["📊", "Analytics"], ["🧾", "History"], ["🛡️", "Priority"], ["🎁", "Rewards"]].map(([i, t]) => (
-                  <div key={t} style={{ background: "#f6f3ff", borderRadius: 14, padding: 16, textAlign: "center" }}><div style={{ fontSize: 22 }}>{i}</div><div style={{ fontWeight: 800, fontSize: 13, marginTop: 6 }}>{t}</div></div>
+                {[["💸", "Send Pi", "send"], ["📥", "Receive", "receive"], ["📊", "Analytics", "analytics"], ["🧾", "History", "history"], ["🛡️", "Priority", "priority"], ["🎁", "Rewards", "rewards"]].map(([i, t, key]) => (
+                  <button key={key} onClick={() => setDetail(key)} style={{ background: "#f6f3ff", border: "none", borderRadius: 14, padding: 16, textAlign: "center", cursor: "pointer" }}><div style={{ fontSize: 22 }}>{i}</div><div style={{ fontWeight: 800, fontSize: 13, marginTop: 6, color: "#111" }}>{t}</div><div style={{ fontSize: 11, color: "#7c3aed", fontWeight: 700 }}>Open →</div></button>
                 ))}
               </div>
               <div style={{ marginTop: 16 }}><button onClick={handleCancel} style={btn("#dc2626")}>Cancel Subscription</button></div>
@@ -207,15 +250,14 @@ export default function Home() {
           <div style={{ fontWeight: 900, fontSize: 16 }}>Wallet</div>
           <div style={{ fontSize: 13, color: "#666", marginTop: 6 }}>Your connected wallet:</div>
           <div style={{ fontSize: 12, wordBreak: "break-all", background: "#f6f3ff", padding: 12, borderRadius: 12, marginTop: 8 }}>{walletInput || "Not pasted yet"}</div>
-          <div style={{ marginTop: 14 }}><button onClick={handlePay} style={btn("#111")}>Pay 1 π Test</button></div>
+          <div style={{ marginTop: 14 }}><button onClick={() => handlePay(1, "MyPay - Wallet Test")} style={btn("#111")}>Pay 1 π Test</button></div>
           <div style={{ fontSize: 11, color: "#888", marginTop: 8, textAlign: "center" }}>Use Pi Wallet in Pi Browser to approve payments.</div>
         </div>
       )}
 
-      {/* BOTTOM NAV */}
       <div style={{ display: "flex", gap: 8, marginTop: 16, position: "sticky", bottom: 12 }}>
         {([["home", "🏠 Home"], ["premium", "⭐ Premium"], ["wallet", "👛 Wallet"]] as const).map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} style={{ flex: 1, padding: 12, borderRadius: 14, border: "none", fontWeight: 800, cursor: "pointer", background: tab === k ? "#7c3aed" : "#fff", color: tab === k ? "#fff" : "#111" }}>{label}</button>
+          <button key={k} onClick={() => { setTab(k); setDetail(null); }} style={{ flex: 1, padding: 12, borderRadius: 14, border: "none", fontWeight: 800, cursor: "pointer", background: tab === k ? "#7c3aed" : "#fff", color: tab === k ? "#fff" : "#111" }}>{label}</button>
         ))}
       </div>
       <div style={{ textAlign: "center", fontSize: 11, color: "#999", marginTop: 12 }}>MyPay • Service {SERVICE_ID} • {isSandbox ? "Testnet - Test Pi only" : "Mainnet - Real Pi"}</div>
