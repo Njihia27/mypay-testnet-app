@@ -34,8 +34,7 @@ export default function Home() {
     return w;
   };
 
-  // FIXED: all 4 callbacks, correct names
-  const handlePay = async (amount = 1, memo = "MyPay - Mainnet") => {
+  const handlePay = async (amount: any = 1, memo = "MyPay - Mainnet") => {
     if (!sdkLoaded) return;
     try {
       setStatus("Authenticating...");
@@ -149,7 +148,7 @@ export default function Home() {
           ["Pay 1 π - MyPay Test", "Today", "- π 1.00"],
           ["Premium Subscription", "Today", "- π 1.00"],
           ["Received from Test Wallet", "Yesterday", "+ π 2.00"],
-        ].map(([t, d, a]) => (
+        ].map(([t, d, a]: any) => (
           <div key={t} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid #eee" }}><div><div style={{ fontWeight: 700, fontSize: 14 }}>{t}</div><div style={{ fontSize: 12, color: "#888" }}>{d}</div></div><div style={{ fontWeight: 800 }}>{a}</div></div>
         ))}
         <Back />
@@ -204,7 +203,7 @@ export default function Home() {
           </div>
           <div style={{ ...card, marginTop: 12 }}>
             <div style={{ fontWeight: 900, fontSize: 16 }}>What you get</div>
-            {[["⚡", "Instant Pi payments", "Send & receive in seconds"], ["🔒", "Smart subscriptions", "Auto-renew, cancel anytime"], ["📊", "Premium insights", "Spending, history & analytics"]].map(([icon, title, sub]) => (
+            {[["⚡", "Instant Pi payments", "Send & receive in seconds"], ["🔒", "Smart subscriptions", "Auto-renew, cancel anytime"], ["📊", "Premium insights", "Spending, history & analytics"]].map(([icon, title, sub]: any) => (
               <div key={title} onClick={() => setTab("premium")} style={{ display: "flex", gap: 12, marginTop: 14, alignItems: "center", cursor: "pointer" }}>
                 <div style={{ fontSize: 22 }}>{icon}</div>
                 <div><div style={{ fontWeight: 800, fontSize: 14 }}>{title}</div><div style={{ fontSize: 12, color: "#666" }}>{sub}</div></div>
@@ -222,7 +221,7 @@ export default function Home() {
               <div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Welcome to Premium!</div>
               <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Your 1 π/month subscription is active. Tap any feature:</div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16 }}>
-                {[["💸", "Send Pi", "send"], ["📥", "Receive", "receive"], ["📊", "Analytics", "analytics"], ["🧾", "History", "history"], ["🛡️", "Priority", "priority"], ["🎁", "Rewards", "rewards"]].map(([i, t, key]) => (
+                {[["💸", "Send Pi", "send"], ["📥", "Receive", "receive"], ["📊", "Analytics", "analytics"], ["🧾", "History", "history"], ["🛡️", "Priority", "priority"], ["🎁", "Rewards", "rewards"]].map(([i, t, key]: any) => (
                   <button key={key} onClick={() => setDetail(key)} style={{ background: "#f6f3ff", border: "none", borderRadius: 14, padding: 16, textAlign: "center", cursor: "pointer" }}><div style={{ fontSize: 22 }}>{i}</div><div style={{ fontWeight: 800, fontSize: 13, marginTop: 6, color: "#111" }}>{t}</div><div style={{ fontSize: 11, color: "#7c3aed", fontWeight: 700 }}>Open →</div></button>
                 ))}
               </div>
