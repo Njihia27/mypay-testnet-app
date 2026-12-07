@@ -5,6 +5,7 @@ export default function Home() {
   const [sdkLoaded, setSdkLoaded] = useState(false);
   const [isSandbox, setIsSandbox] = useState(false);
   const [status, setStatus] = useState("");
+  const [walletInput, setWalletInput] = useState("");
   useEffect(() => {
     const script = document.createElement("script");
     script.src = "https://sdk.minepi.com/pi-sdk.js";
@@ -47,14 +48,11 @@ export default function Home() {
     if (!sdkLoaded) return;
     try {
       if (!isSandbox) { setStatus("Subscriptions only work on Testnet."); return; }
+      const wallet = walletInput.trim();
+      if (!wallet || !wallet.startsWith("G") || wallet.length < 20) { setStatus("Paste your Testnet wallet address (starts with G) first."); return; }
       setStatus("Authenticating...");
       const onIncompletePayment = (payment: any) => { return fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction?.txid || "" }) }); };
-      const auth = await window.Pi.authenticate(["username", "payments", "wallet_address"], onIncompletePayment);
-      setStatus("Getting wallet from Pi /me...");
-      const meRes = await fetch("/api/me", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken: auth.accessToken }) });
-      const me = await meRes.json();
-      const wallet = me.wallet_address || me.user?.wallet_address || auth.user?.wallet_address;
-      if (!wallet) { setStatus("ME=" + JSON.stringify(me)); return; }
+      await window.Pi.authenticate(["username", "payments"], onIncompletePayment);
       setStatus("Subscribing wallet " + wallet + "...");
       const result = await window.Pi.SmartContract.Subscription.subscribe(wallet, 570, true, "5");
       setStatus("SUBSCRIBED! " + JSON.stringify(result));
@@ -67,7 +65,9 @@ export default function Home() {
       <p>Status: {status}</p>
       <button onClick={handlePay} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#000", color: "#fff", border: "none", borderRadius: 10, cursor: "pointer" }}>{isSandbox ? "Pay 1 Test Pi (Testnet)" : "Pay 1 Real Pi (Mainnet)"}</button>
       <br />
-      <button onClick={handleSubscribe} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#7c3aed", color: "white", border: "none", borderRadius: 10, cursor: "pointer", marginTop: 12, display: "block", marginLeft: "auto", marginRight: "auto" }}>Subscribe - MyPay Premium 1 Pi/month</button>
+      <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="Paste your Testnet wallet (G...)" style={{ padding: 12, fontSize: 14, width: "90%", maxWidth: 400, marginTop: 16, borderRadius: 10, border: "1px solid #ccc" }} />
+      <br />
+      <button onClick={handleSubscribe} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#7c3aed", color: "white", border: "none", borderRadius: 10, cursor: "pointer", marginTop: 12 }}>Subscribe - MyPay Premium 1 Pi/month</button>
       <p style={{ marginTop: 10, fontSize: 12, color: isSandbox ? "green" : "red" }}>{isSandbox ? "SANDBOX - Test Pi only" : "MAINNET - Real Pi will be deducted"}</p>
     </main>
   );
