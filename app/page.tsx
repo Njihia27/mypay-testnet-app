@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 declare global { interface Window { Pi: any; } }
+const SERVICE_ID = 570;
 export default function Home() {
   const [sdkLoaded, setSdkLoaded] = useState(false);
   const [isSandbox, setIsSandbox] = useState(false);
@@ -29,6 +30,14 @@ export default function Home() {
     };
     document.body.appendChild(script);
   }, []);
+  const getWallet = () => {
+    const wallet = walletInput.trim();
+    if (!wallet || !wallet.startsWith("G") || wallet.length < 20) {
+      setStatus("Paste your Testnet wallet address (starts with G) first.");
+      return null;
+    }
+    return wallet;
+  };
   const handlePay = async () => {
     if (!sdkLoaded) return;
     try {
@@ -48,15 +57,48 @@ export default function Home() {
     if (!sdkLoaded) return;
     try {
       if (!isSandbox) { setStatus("Subscriptions only work on Testnet."); return; }
-      const wallet = walletInput.trim();
-      if (!wallet || !wallet.startsWith("G") || wallet.length < 20) { setStatus("Paste your Testnet wallet address (starts with G) first."); return; }
+      const wallet = getWallet();
+      if (!wallet) return;
+      setStatus("Checking if already subscribed...");
+      const already = await window.Pi.SmartContract.Subscription.isSubscriptionActive(wallet, SERVICE_ID);
+      if (already) { setStatus("✅ Already ACTIVE - Premium unlocked! No need to subscribe again."); return; }
       setStatus("Authenticating...");
       const onIncompletePayment = (payment: any) => { return fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction?.txid || "" }) }); };
       await window.Pi.authenticate(["username", "payments"], onIncompletePayment);
       setStatus("Subscribing wallet " + wallet + "...");
-      const result = await window.Pi.SmartContract.Subscription.subscribe(wallet, 570, true, "5");
+      const result = await window.Pi.SmartContract.Subscription.subscribe(wallet, SERVICE_ID, true, "5");
       setStatus("SUBSCRIBED! " + JSON.stringify(result));
-    } catch (err: any) { setStatus("Subscribe Error: " + err.message); }
+    } catch (err: any) {
+      if (String(err.message || err).includes("AlreadySubscribed")) {
+        setStatus("✅ Already ACTIVE - Premium unlocked! No need to subscribe again.");
+      } else {
+        setStatus("Subscribe Error: " + err.message);
+      }
+    }
+  };
+  const handleCheck = async () => {
+    if (!sdkLoaded) return;
+    try {
+      const wallet = getWallet();
+      if (!wallet) return;
+      setStatus("Checking...");
+      const active = await window.Pi.SmartContract.Subscription.isSubscriptionActive(wallet, SERVICE_ID);
+      setStatus(active ? "✅ ACTIVE - Premium unlocked!" : "❌ NOT ACTIVE - Tap Subscribe");
+    } catch (err: any) { setStatus("Check Error: " + err.message); }
+  };
+  const handleCancel = async () => {
+    if (!sdkLoaded) return;
+    try {
+      if (!isSandbox) { setStatus("Subscriptions only work on Testnet."); return; }
+      const wallet = getWallet();
+      if (!wallet) return;
+      setStatus("Authenticating to cancel...");
+      const onIncompletePayment = (payment: any) => { return fetch("/api/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction?.txid || "" }) }); };
+      await window.Pi.authenticate(["username", "payments"], onIncompletePayment);
+      setStatus("Cancelling...");
+      const result = await window.Pi.SmartContract.Subscription.cancel(wallet, SERVICE_ID);
+      setStatus("CANCELLED - renewals stopped, access stays until paid period ends. " + JSON.stringify(result));
+    } catch (err: any) { setStatus("Cancel Error: " + err.message); }
   };
   return (
     <main style={{ padding: 20, textAlign: "center", fontFamily: "sans-serif", wordBreak: "break-all" }}>
@@ -68,6 +110,10 @@ export default function Home() {
       <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="Paste your Testnet wallet (G...)" style={{ padding: 12, fontSize: 14, width: "90%", maxWidth: 400, marginTop: 16, borderRadius: 10, border: "1px solid #ccc" }} />
       <br />
       <button onClick={handleSubscribe} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#7c3aed", color: "white", border: "none", borderRadius: 10, cursor: "pointer", marginTop: 12 }}>Subscribe - MyPay Premium 1 Pi/month</button>
+      <br />
+      <button onClick={handleCheck} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#16a34a", color: "white", border: "none", borderRadius: 10, cursor: "pointer", marginTop: 12 }}>Check My Subscription</button>
+      <br />
+      <button onClick={handleCancel} style={{ padding: "12px 20px", fontSize: 16, fontWeight: "bold", background: "#dc2626", color: "white", border: "none", borderRadius: 10, cursor: "pointer", marginTop: 12 }}>Cancel Subscription</button>
       <p style={{ marginTop: 10, fontSize: 12, color: isSandbox ? "green" : "red" }}>{isSandbox ? "SANDBOX - Test Pi only" : "MAINNET - Real Pi will be deducted"}</p>
     </main>
   );
