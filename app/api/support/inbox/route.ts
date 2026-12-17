@@ -10,7 +10,7 @@ export async function GET() {
       .filter((m: any) => m && String(m.from?.id) === OWNER_ID && m.text)
       .filter((m: any) => !m.text.startsWith("/start") && m.text.toLowerCase() !== "hi")
       .map((m: any) => {
-        const match = m.text.match(/^(\d{4})\s*:\s*(.+)/s);
+        const match = m.text.match(/^(\d{4})\s*:\s*([\s\S]+)/);
         if (match) return { id: m.message_id, inquiryId: match[1], text: match[2].trim() };
         return { id: m.message_id, inquiryId: null, text: m.text };
       })
