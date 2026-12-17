@@ -17,7 +17,7 @@ export default function Home() {
   const [sendAmt, setSendAmt] = useState("1");
   const [rewardClaimed, setRewardClaimed] = useState(false);
   const [supportMsg, setSupportMsg] = useState("");
-  const [supportList, setSupportList] = useState<string[]>([]);
+  const [supportList, setSupportList] = useState<any[]>([]);
   const [supportReplies, setSupportReplies] = useState<any[]>([]);
 
   useEffect(() => {
@@ -123,14 +123,15 @@ export default function Home() {
 
   const handleSupportSend = async () => {
     if (!supportMsg.trim()) { setStatus("Type your question first."); return; }
+    const inquiryId = String(Math.floor(1000 + Math.random() * 9000));
     const textToSend = supportMsg;
-    setSupportList([textToSend, ...supportList]);
+    setSupportList([{ id: inquiryId, text: textToSend }, ...supportList]);
     setSupportMsg("");
-    setStatus("⏳ Sending to owner on Telegram...");
+    setStatus(`⏳ Sending to owner on Telegram... (ID: ${inquiryId})`);
     try {
-      const r = await fetch("/api/support", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: textToSend, wallet: walletInput, isPremium }) });
+      const r = await fetch("/api/support", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: textToSend, wallet: walletInput, isPremium, inquiryId }) });
       const d = await r.json();
-      if (d.ok) setStatus("✅ Sent! Owner got it instantly on Telegram.");
+      if (d.ok) setStatus(`✅ Sent! Owner got it instantly on Telegram. (ID: ${inquiryId})`);
       else { setStatus("❌ Telegram failed, opening WhatsApp..."); window.open(`https://wa.me/${OWNER_WHATSAPP}?text=${encodeURIComponent(`Hi MyPay Support!\n\n${textToSend}\n\nWallet: ${walletInput || "not provided"}`)}`, "_blank"); }
     } catch {
       setStatus("❌ Failed, opening WhatsApp...");
@@ -190,19 +191,19 @@ export default function Home() {
         <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Premium members get fast support. Your message goes straight to the owner on Telegram.</div>
         <textarea value={supportMsg} onChange={e => setSupportMsg(e.target.value)} placeholder="How long will it take for a complete transaction?" rows={4} style={{ ...inputStyle, resize: "vertical" as const }} />
         <div style={{ marginTop: 14 }}><button onClick={handleSupportSend} style={btn("#7c3aed")}>Send Request</button></div>
-        {supportReplies.length > 0 && (
-          <div style={{ marginTop: 16 }}>
-            <div style={{ fontWeight: 900, fontSize: 14 }}>💬 Owner Replies</div>
-            {supportReplies.map((r: any) => (
-              <div key={r.id} style={{ background: "#dcfce7", padding: 12, borderRadius: 12, marginTop: 8, fontSize: 13 }}><b>Owner:</b> {r.text}</div>
-            ))}
-          </div>
-        )}
-        <div style={{ marginTop: 16, fontWeight: 900, fontSize: 14 }}>📥 Inquiries received in this app ({supportList.length})</div>
-        {supportList.length === 0 && <div style={{ fontSize: 12, color: "#888", marginTop: 6 }}>No inquiries yet. When a user sends one, it appears here.</div>}
-        {supportList.map((m, i) => (
-          <div key={i} style={{ background: "#f6f3ff", padding: 12, borderRadius: 12, marginTop: 8, fontSize: 13 }}>#{supportList.length - i} • {m}</div>
-        ))}
+        {supportList.map((q: any) => {
+          const myReplies = supportReplies.filter((r: any) => r.inquiryId === q.id);
+          return (
+            <div key={q.id} style={{ marginTop: 16, borderTop: "1px solid #eee", paddingTop: 12 }}>
+              <div style={{ background: "#f6f3ff", padding: 12, borderRadius: 12, fontSize: 13 }}><b>#{q.id} • You:</b> {q.text}</div>
+              {myReplies.map((r: any) => (
+                <div key={r.id} style={{ background: "#dcfce7", padding: 12, borderRadius: 12, marginTop: 8, fontSize: 13 }}><b>Owner:</b> {r.text}</div>
+              ))}
+              {myReplies.length === 0 && <div style={{ fontSize: 12, color: "#888", marginTop: 6 }}>⏳ Waiting for owner reply...</div>}
+            </div>
+          );
+        })}
+        {supportList.length === 0 && <div style={{ fontSize: 12, color: "#888", marginTop: 16 }}>No inquiries yet. When you send one, it appears here with its own thread.</div>}
         <div style={{ fontSize: 11, color: "#888", marginTop: 10, textAlign: "center" }}>Owner Telegram: @Mypay_support_bot • WhatsApp: +254 713 665 072</div>
         <Back />
       </div>
