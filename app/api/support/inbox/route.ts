@@ -9,8 +9,12 @@ export async function GET() {
       .map((u: any) => u.message)
       .filter((m: any) => m && String(m.from?.id) === OWNER_ID && m.text)
       .filter((m: any) => !m.text.startsWith("/start") && m.text.toLowerCase() !== "hi")
-      .slice(-10)
-      .map((m: any) => ({ id: m.message_id, text: m.text, date: m.date }));
+      .map((m: any) => {
+        const match = m.text.match(/^(\d{4})\s*:\s*(.+)/s);
+        if (match) return { id: m.message_id, inquiryId: match[1], text: match[2].trim() };
+        return { id: m.message_id, inquiryId: null, text: m.text };
+      })
+      .slice(-20);
     return Response.json({ ok: true, replies });
   } catch (e: any) {
     return Response.json({ ok: false, replies: [], error: e.message });
