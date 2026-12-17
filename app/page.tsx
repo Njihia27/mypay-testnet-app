@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 declare global { interface Window { Pi: any; } }
 const SERVICE_ID = 570;
+const OWNER_WHATSAPP = "254713665072";
 
 export default function Home() {
   const [sdkLoaded, setSdkLoaded] = useState(false);
@@ -15,6 +16,8 @@ export default function Home() {
   const [sendTo, setSendTo] = useState("");
   const [sendAmt, setSendAmt] = useState("1");
   const [rewardClaimed, setRewardClaimed] = useState(false);
+  const [supportMsg, setSupportMsg] = useState("");
+  const [supportList, setSupportList] = useState<string[]>([]);
 
   useEffect(() => {
     const script = document.createElement("script");
@@ -103,10 +106,26 @@ export default function Home() {
     } catch (err: any) { setStatus("Cancel Error: " + err.message); }
   };
 
+  const handleSupportSend = async () => {
+    if (!supportMsg.trim()) { setStatus("Type your question first."); return; }
+    const textToSend = supportMsg;
+    setSupportList([textToSend, ...supportList]);
+    setSupportMsg("");
+    setStatus("⏳ Sending to owner on Telegram...");
+    try {
+      const r = await fetch("/api/support", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: textToSend, wallet: walletInput, isPremium }) });
+      const d = await r.json();
+      if (d.ok) setStatus("✅ Sent! Owner got it instantly on Telegram.");
+      else { setStatus("❌ Telegram failed, opening WhatsApp..."); window.open(`https://wa.me/${OWNER_WHATSAPP}?text=${encodeURIComponent(`Hi MyPay Support!\n\n${textToSend}\n\nWallet: ${walletInput || "not provided"}`)}`, "_blank"); }
+    } catch {
+      setStatus("❌ Failed, opening WhatsApp...");
+      window.open(`https://wa.me/${OWNER_WHATSAPP}?text=${encodeURIComponent(textToSend)}`, "_blank");
+    }
+  };
+
   const btn = (bg: string): any => ({ padding: "14px 20px", fontSize: 16, fontWeight: 800, background: bg, color: "#fff", border: "none", borderRadius: 14, cursor: "pointer", width: "100%" });
   const card: any = { background: "#fff", borderRadius: 20, padding: 20, boxShadow: "0 10px 30px rgba(0,0,0,0.08)", textAlign: "left" as const };
   const inputStyle: any = { width: "100%", padding: 12, fontSize: 14, marginTop: 8, borderRadius: 12, border: "1px solid #ddd", boxSizing: "border-box" };
-
   const Back = () => <button onClick={() => setDetail(null)} style={{ ...btn("#eee"), color: "#111", marginTop: 14 }}>← Back to Premium</button>;
 
   const renderDetail = () => {
@@ -144,11 +163,7 @@ export default function Home() {
     if (detail === "history") return (
       <div style={card}>
         <div style={{ fontSize: 28 }}>🧾</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>History</div>
-        {[
-          ["Pay 1 π - MyPay Test", "Today", "- π 1.00"],
-          ["Premium Subscription", "Today", "- π 1.00"],
-          ["Received from Test Wallet", "Yesterday", "+ π 2.00"],
-        ].map(([t, d, a]: any) => (
+        {[["Pay 1 π - MyPay Test", "Today", "- π 1.00"], ["Premium Subscription", "Today", "- π 1.00"], ["Received from Test Wallet", "Yesterday", "+ π 2.00"]].map(([t, d, a]: any) => (
           <div key={t} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid #eee" }}><div><div style={{ fontWeight: 700, fontSize: 14 }}>{t}</div><div style={{ fontSize: 12, color: "#888" }}>{d}</div></div><div style={{ fontWeight: 800 }}>{a}</div></div>
         ))}
         <Back />
@@ -157,9 +172,15 @@ export default function Home() {
     if (detail === "priority") return (
       <div style={card}>
         <div style={{ fontSize: 28 }}>🛡️</div><div style={{ fontWeight: 900, fontSize: 20, marginTop: 6 }}>Priority Support</div>
-        <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Premium members get fast support. Describe your issue and it will be logged in this demo.</div>
-        <textarea placeholder="What do you need help with?" rows={4} style={{ ...inputStyle, resize: "vertical" as const }} />
-        <div style={{ marginTop: 14 }}><button onClick={() => setStatus("✅ Support request sent! We will reply within 24h (demo).")} style={btn("#7c3aed")}>Send Request</button></div>
+        <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Premium members get fast support. Your message goes straight to the owner on Telegram.</div>
+        <textarea value={supportMsg} onChange={e => setSupportMsg(e.target.value)} placeholder="How long will it take for a complete transaction?" rows={4} style={{ ...inputStyle, resize: "vertical" as const }} />
+        <div style={{ marginTop: 14 }}><button onClick={handleSupportSend} style={btn("#7c3aed")}>Send Request</button></div>
+        <div style={{ marginTop: 16, fontWeight: 900, fontSize: 14 }}>📥 Inquiries received in this app ({supportList.length})</div>
+        {supportList.length === 0 && <div style={{ fontSize: 12, color: "#888", marginTop: 6 }}>No inquiries yet. When a user sends one, it appears here.</div>}
+        {supportList.map((m, i) => (
+          <div key={i} style={{ background: "#f6f3ff", padding: 12, borderRadius: 12, marginTop: 8, fontSize: 13 }}>#{supportList.length - i} • {m}</div>
+        ))}
+        <div style={{ fontSize: 11, color: "#888", marginTop: 10, textAlign: "center" }}>Owner Telegram: @Mypay_support_bot • WhatsApp: +254 713 665 072</div>
         <Back />
       </div>
     );
@@ -181,7 +202,6 @@ export default function Home() {
         <div style={{ fontSize: 24, fontWeight: 900 }}>💜 <span style={{ color: "#7c3aed" }}>MyPay</span></div>
         <span style={{ fontSize: 11, fontWeight: 800, padding: "6px 10px", borderRadius: 20, background: isSandbox ? "#dcfce7" : "#fee2e2", color: isSandbox ? "#166534" : "#991b1b" }}>{isSandbox ? "● TESTNET" : "● MAINNET"}</span>
       </div>
-
       <div style={{ ...card, marginTop: 12 }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: "#666" }}>Your Pi Wallet</div>
         <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="Paste Testnet wallet (G...)" style={inputStyle} />
@@ -189,7 +209,6 @@ export default function Home() {
         {isPremium !== null && <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: isPremium ? "#dcfce7" : "#fef3c7", fontWeight: 800, fontSize: 14, textAlign: "center" }}>{isPremium ? "✅ PREMIUM ACTIVE" : "🔒 FREE - Premium Locked"}</div>}
         {status && <div style={{ marginTop: 10, fontSize: 12, color: "#555", wordBreak: "break-all" }}>Status: {status}</div>}
       </div>
-
       {tab === "home" && (
         <>
           <div style={{ ...card, marginTop: 12, background: "linear-gradient(135deg,#7c3aed,#a855f7)", color: "#fff" }}>
@@ -212,7 +231,6 @@ export default function Home() {
           </div>
         </>
       )}
-
       {tab === "premium" && (
         <>
           {detail ? renderDetail() : isPremium ? (
@@ -243,7 +261,6 @@ export default function Home() {
           )}
         </>
       )}
-
       {tab === "wallet" && (
         <div style={{ ...card, marginTop: 12 }}>
           <div style={{ fontWeight: 900, fontSize: 16 }}>Wallet</div>
@@ -253,7 +270,6 @@ export default function Home() {
           <div style={{ fontSize: 11, color: "#888", marginTop: 8, textAlign: "center" }}>Use Pi Wallet in Pi Browser to approve payments.</div>
         </div>
       )}
-
       <div style={{ display: "flex", gap: 8, marginTop: 16, position: "sticky", bottom: 12 }}>
         {([["home", "🏠 Home"], ["premium", "⭐ Premium"], ["wallet", "👛 Wallet"]] as const).map(([k, label]) => (
           <button key={k} onClick={() => { setTab(k); setDetail(null); }} style={{ flex: 1, padding: 12, borderRadius: 14, border: "none", fontWeight: 800, cursor: "pointer", background: tab === k ? "#7c3aed" : "#fff", color: tab === k ? "#fff" : "#111" }}>{label}</button>
