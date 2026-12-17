@@ -18,6 +18,21 @@ export default function Home() {
   const [rewardClaimed, setRewardClaimed] = useState(false);
   const [supportMsg, setSupportMsg] = useState("");
   const [supportList, setSupportList] = useState<string[]>([]);
+  const [supportReplies, setSupportReplies] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (detail !== "priority") return;
+    const load = async () => {
+      try {
+        const r = await fetch("/api/support/inbox");
+        const d = await r.json();
+        if (d.ok) setSupportReplies(d.replies || []);
+      } catch {}
+    };
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [detail]);
 
   useEffect(() => {
     const script = document.createElement("script");
@@ -175,6 +190,14 @@ export default function Home() {
         <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>Premium members get fast support. Your message goes straight to the owner on Telegram.</div>
         <textarea value={supportMsg} onChange={e => setSupportMsg(e.target.value)} placeholder="How long will it take for a complete transaction?" rows={4} style={{ ...inputStyle, resize: "vertical" as const }} />
         <div style={{ marginTop: 14 }}><button onClick={handleSupportSend} style={btn("#7c3aed")}>Send Request</button></div>
+        {supportReplies.length > 0 && (
+          <div style={{ marginTop: 16 }}>
+            <div style={{ fontWeight: 900, fontSize: 14 }}>💬 Owner Replies</div>
+            {supportReplies.map((r: any) => (
+              <div key={r.id} style={{ background: "#dcfce7", padding: 12, borderRadius: 12, marginTop: 8, fontSize: 13 }}><b>Owner:</b> {r.text}</div>
+            ))}
+          </div>
+        )}
         <div style={{ marginTop: 16, fontWeight: 900, fontSize: 14 }}>📥 Inquiries received in this app ({supportList.length})</div>
         {supportList.length === 0 && <div style={{ fontSize: 12, color: "#888", marginTop: 6 }}>No inquiries yet. When a user sends one, it appears here.</div>}
         {supportList.map((m, i) => (
